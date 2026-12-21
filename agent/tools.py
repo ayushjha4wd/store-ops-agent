@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agent.analysis import SCHEMA_DOC, run_sql
 from agent.store_client import StoreClient
@@ -30,6 +30,11 @@ class SqlArgs(Strict):
 
 class HistoryArgs(Strict):
     product_id: str | None = None
+
+    @field_validator("product_id", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v):  # models often send "None", "null" or "" to mean "no filter"
+        return None if v in (None, "", "None", "null", "all") else v
 
 
 class PriceArgs(ProductId):

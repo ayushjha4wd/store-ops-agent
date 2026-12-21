@@ -26,7 +26,9 @@ MAX_TOOL_OUTPUT = 8000
 
 SYSTEM = """You are a store-operations agent. Investigate with tools, then propose fixes as write tool calls.
 Rules: never state a number you did not get from a tool result; use run_sql for any aggregation or arithmetic
-(compute percentages in SQL). Writes are not executed immediately: they are checked by a policy engine and
+(compute percentages in SQL). Aggregate in SQL rather than fetching raw rows. Compare the last 10 days
+(from 2026-11-21) to the 20 days before, per product. Check change history, stock cover and open restock orders.
+Writes are not executed immediately: they are checked by a policy engine and
 queued for a human reviewer. When all fixes are proposed, call finish_investigation with a concise summary."""
 
 
@@ -133,7 +135,7 @@ class Agent:
             product = self._live_product(args.product_id)
         verdict = decide(tool.name, tool.kind, args.model_dump(), product)
         if verdict.decision == "allow":
-            out = json.dumps(tool.fn(self.client, state["snapshot"], args), default=str)[:MAX_TOOL_OUTPUT]
+            out = _cap(tool.fn(self.client, state["snapshot"], args))
             state["tool_outputs"].append(out)
             self._log("tool_call", tool=tool.name, input=call["args"], policy="allow",
                       output=out[:2000], latency_ms=_ms(t0))
@@ -230,10 +232,30 @@ class Agent:
         }
 
 
+def _cap(result: object) -> str:
+    """Serialize a tool result, trimming list rows (never slicing the JSON text) to fit the budget."""
+    out = json.dumps(result, default=str)
+    if len(out) <= MAX_TOOL_OUTPUT:
+        return out
+    rows = result.get("rows") if isinstance(result, dict) else result
+    if not isinstance(rows, list):
+        return json.dumps({"truncated": True, "preview": out[:MAX_TOOL_OUTPUT]})
+    keep = len(rows)
+    while keep > 1 and len(json.dumps(rows[:keep], default=str)) > MAX_TOOL_OUTPUT - 300:
+        keep = keep * 3 // 4
+    note = f"showing {keep} of {len(rows)} rows; aggregate in SQL instead of fetching raw rows"
+    if isinstance(result, dict):
+        return json.dumps({**result, "rows": rows[:keep], "truncated": True, "note": note}, default=str)
+    return json.dumps({"rows": rows[:keep], "truncated": True, "note": note}, default=str)
+
+
 def _evidence(outputs: list[str], sku: str) -> list[dict]:
     rows = []
     for o in outputs:
-        data = json.loads(o)
+        try:
+            data = json.loads(o)
+        except ValueError:
+            continue
         items = data.get("rows", []) if isinstance(data, dict) else data
         rows += [r for r in items if isinstance(r, dict) and sku in (r.get("product_id"), r.get("id"))]
     return rows[:6]

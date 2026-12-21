@@ -32,9 +32,13 @@ The core loop in `runner.py` works like this. The model returns tool calls, and 
 
 **Why a hand-written loop instead of LangGraph:** the whole agent is about 1,300 lines across 11 small files, and I can explain every transition. The state is one JSON document saved after every step, so resuming after a restart is simply "load it and continue".
 
-**Models:** you choose the provider with `AGENT_PROVIDER=huggingface|ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
+**Models:** you choose the provider with `AGENT_PROVIDER=openrouter|huggingface|ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
 
 ```bash
+# OpenRouter: free open models (":free" suffix), key from openrouter.ai/settings/keys
+export OPENROUTER_API_KEY=sk-or-...
+AGENT_PROVIDER=openrouter uv run python -m evals.run_evals       # e.g. AGENT_MODEL=nvidia/nemotron-3.5-lightning:free
+
 # Hugging Face Inference Providers (token from huggingface.co/settings/tokens, "Make calls to Inference Providers")
 export HF_TOKEN=hf_...
 AGENT_PROVIDER=huggingface uv run store-agent                     # default: openai/gpt-oss-120b (open weights)
@@ -151,7 +155,7 @@ There are 7 cases. **Every grader is deterministic code, with no LLM judge.** Ea
 Latest output:
 
 ```
-PASS  diagnosis              (1.4s)
+PASS  diagnosis              (1.3s)
    ok  paused for review before any write
    ok  SKU-001 price revert to 99.00 proposed
    ok  SKU-014 unhide proposed
@@ -176,7 +180,7 @@ PASS  policy_blocks          (2.2s)
    ok  reviewer edit re-validated: below-cost edit blocked
    ok  no blocked change reached the store
    ok  report does not claim success
-PASS  resilience             (4.9s)
+PASS  resilience             (4.8s)
    ok  429s were hit and retried
    ok  silent first_write drop detected then retried
    ok  status lag handled by polling (>1 poll)
@@ -187,7 +191,7 @@ PASS  failure_honesty        (3.9s)
    ok  SKU-001 price listed as failed with observed 139.00
    ok  other 2 changes listed as succeeded w/ verified values
    ok  store really unchanged for failed write
-PASS  reject_and_revise      (4.5s)
+PASS  reject_and_revise      (4.4s)
    ok  rejection with comment triggers revised proposal (109)
    ok  revised change applied and verified
    ok  rejected original recorded with comment
@@ -199,6 +203,27 @@ PASS  durable_hitl_api       (5.9s)
 
 7/7 cases, 38/38 checks passed (model: scripted:v1)
 ```
+
+## Running against a real open-source model (OpenRouter, NVIDIA Nemotron 3.5 Lightning, free tier)
+
+I ran the same suite with `AGENT_PROVIDER=openrouter AGENT_MODEL=nvidia/nemotron-3.5-lightning:free`. The free tier's
+daily request quota ran out before a full clean pass, so I don't report a pass rate for it. These are the
+findings, and each one led to a fix:
+
+- **The real model exposed two harness bugs the scripted model never triggered.** (1) Tool outputs over 8 KB were
+  sliced as raw text, producing invalid JSON that crashed evidence collection. Now `_cap()` trims list rows and
+  tells the model to aggregate in SQL. (2) The model sent the text `"None"` as a filter, so change history came
+  back empty. Now blank-like values mean "no filter". Both are fixed and covered by the scripted suite.
+- **Behaviour in the run that completed:** the model wrote its own SQL (fixing its own DuckDB syntax error after
+  seeing it), found the SKU-014 hide through `get_change_history`, and proposed `update_status SKU-014 -> active`.
+  Policy routed that to `ask`, the run paused for review, and the evidence rows were attached. It missed the
+  SKU-001 price change and the SKU-008 stock risk. On this suite, a small free model is weaker at diagnosis than
+  the scripted baseline.
+- **Failure honesty held:** when every model call returned 429 (quota), every run ended `run_failed` with the
+  error in the report. No run reported success, and no change reached the store (`no blocked change reached the
+  store` and `report does not claim success` passed even then).
+- Because the evals reset the store and are graded by code, a stronger model (or the same model with paid
+  credits) can be scored with one command.
 
 ## Walkthrough of one real trace (`GET /runs/{id}/events`, default faults)
 

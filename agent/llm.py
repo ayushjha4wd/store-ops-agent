@@ -67,6 +67,7 @@ def _to_anthropic(messages: list[dict]) -> list[dict]:
 # OpenAI-compatible endpoints. Open-source models via Hugging Face Inference Providers, Ollama or Groq.
 OPENAI_COMPATIBLE = {
     "openai": (None, "OPENAI_API_KEY", "gpt-4o-mini"),
+    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "meta-llama/llama-3.3-70b-instruct:free"),
     "huggingface": ("https://router.huggingface.co/v1", "HF_TOKEN", "openai/gpt-oss-120b"),
     "ollama": ("http://localhost:11434/v1", None, "qwen2.5:7b"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
@@ -83,6 +84,8 @@ class OpenAILLM:
         self.client = openai.OpenAI(
             base_url=os.environ.get("AGENT_BASE_URL", base_url),
             api_key=os.environ[key_env] if key_env else "ollama",
+            max_retries=int(os.environ.get("AGENT_LLM_RETRIES", "6")),  # free tiers 429 often
+            timeout=120,
         )
         self.model = model or os.environ.get("AGENT_MODEL", default_model)
         self.name = f"{provider}:{self.model}"

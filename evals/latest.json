@@ -111,7 +111,7 @@
   {
     "case": "resilience",
     "pass": true,
-    "seconds": 4.9,
+    "seconds": 4.8,
     "checks": [
       {
         "check": "429s were hit and retried",
@@ -180,7 +180,7 @@
   {
     "case": "durable_hitl_api",
     "pass": true,
-    "seconds": 6.0,
+    "seconds": 5.9,
     "checks": [
       {
         "check": "GET /report returns 409 while awaiting review",

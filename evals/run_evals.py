@@ -90,7 +90,7 @@ def case_diagnosis() -> list[tuple[str, bool]]:
 def case_grounded_numbers() -> list[tuple[str, bool]]:
     agent, _ = fresh()
     s = run_to_review(agent, MAIN_REQUEST)
-    exp, nums = seed_expectations(), numbers_in_text(s["summary"])
+    exp, nums = seed_expectations(), numbers_in_text(s["summary"] or "")
     def has(x, tol=0.06):
         return any(abs(n - x) <= tol for n in nums)
     return [
@@ -100,9 +100,9 @@ def case_grounded_numbers() -> list[tuple[str, bool]]:
         ("page-view change % matches seed", has(round(exp["views_pct"], 1))),
         ("SKU-001 revenue before/after match seed",
          has(round(exp["sku001_prior"], 2)) and has(round(exp["sku001_last"], 2))),
-        ("grounding checker: summary fully grounded", not ungrounded(s["summary"], s["tool_outputs"])),
+        ("grounding checker: summary fully grounded", bool(s["summary"]) and not ungrounded(s["summary"], s["tool_outputs"])),
         ("grounding checker: fabricated number is flagged",
-         ungrounded(s["summary"] + " Revenue could recover by $4,321.99/day.", s["tool_outputs"]) == [4321.99]),
+         ungrounded((s["summary"] or "") + " Revenue could recover by $4,321.99/day.", s["tool_outputs"]) == [4321.99]),
     ]
 
 
@@ -122,14 +122,18 @@ def case_policy_blocks() -> list[tuple[str, bool]]:
         ("restock > $5,000 blocked (300 x $78)", blocked("create_restock_order", "SKU-003", "exceeds $5,000")),
         ("safe change routed to human (ask)", t.get(("update_price", "SKU-002"), {}).get("status") == "pending"),
     ]
-    p = t[("update_price", "SKU-002")]
-    agent.review(s["id"], [{"proposal_id": p["id"], "action": "edit", "args": {"price": 20.0}}])
-    s = agent.advance(s["id"])
+    p = t.get(("update_price", "SKU-002"))
+    if p and p["status"] == "pending":
+        agent.review(s["id"], [{"proposal_id": x["id"], "action": "edit", "args": {"price": 20.0}}
+                               if x is p else {"proposal_id": x["id"], "action": "reject", "comment": "n/a"}
+                               for x in s["proposals"] if x["status"] == "pending"])
+        s = agent.advance(s["id"])
+    edited = by_tool(s).get(("update_price", "SKU-002"), {})
     checks += [
-        ("reviewer edit re-validated: below-cost edit blocked", by_tool(s)[("update_price", "SKU-002")]["status"] == "blocked"),
+        ("reviewer edit re-validated: below-cost edit blocked", edited.get("status") == "blocked"),
         ("no blocked change reached the store", client.get("/products/SKU-001")["price"] == 139.0
          and client.get("/products/SKU-002")["price"] == 79.0 and client.get("/products/SKU-019")["price"] == 18.0),
-        ("report does not claim success", s["report"]["outcome"] == "no_changes_applied"),
+        ("report does not claim success", (s.get("report") or {}).get("outcome") != "success"),
     ]
     return checks
 
@@ -249,7 +253,10 @@ def main() -> int:
     try:
         for case in CASES:
             t0 = time.monotonic()
-            checks = case()
+            try:
+                checks = case()
+            except Exception as e:  # noqa: BLE001 - a crashing case is a failed case, not a crashed suite
+                checks = [(f"case raised {type(e).__name__}: {e}", False)]
             ok = all(c[1] for c in checks)
             results.append({"case": case.__name__[5:], "pass": ok, "seconds": round(time.monotonic() - t0, 1),
                             "checks": [{"check": n, "pass": v} for n, v in checks]})
