@@ -6,25 +6,29 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent.analysis import SCHEMA_DOC, run_sql
 from agent.store_client import StoreClient
 
 
-class NoArgs(BaseModel):
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NoArgs(Strict):
     pass
 
 
-class ProductId(BaseModel):
+class ProductId(Strict):
     product_id: str = Field(pattern=r"^SKU-\d{3}$")
 
 
-class SqlArgs(BaseModel):
+class SqlArgs(Strict):
     query: str = Field(description="One read-only DuckDB SELECT/WITH statement.")
 
 
-class HistoryArgs(BaseModel):
+class HistoryArgs(Strict):
     product_id: str | None = None
 
 
@@ -43,7 +47,7 @@ class RestockArgs(ProductId):
     reason: str
 
 
-class FinishArgs(BaseModel):
+class FinishArgs(Strict):
     summary: str = Field(description="Findings for the manager. Every number must come from a tool result.")
 
 

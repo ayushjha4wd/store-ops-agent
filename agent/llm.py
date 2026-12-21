@@ -64,13 +64,27 @@ def _to_anthropic(messages: list[dict]) -> list[dict]:
     return out
 
 
+# OpenAI-compatible endpoints. Open-source models via Ollama (local) or Groq (hosted).
+OPENAI_COMPATIBLE = {
+    "openai": (None, "OPENAI_API_KEY", "gpt-4o-mini"),
+    "ollama": ("http://localhost:11434/v1", None, "qwen2.5:7b"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
+}
+
+
 class OpenAILLM:
-    def __init__(self, model: str | None = None) -> None:
+    def __init__(self, provider: str = "openai", model: str | None = None) -> None:
         import openai
 
-        self.client = openai.OpenAI()
-        self.model = model or os.environ.get("AGENT_MODEL", "gpt-4o-mini")
-        self.name = f"openai:{self.model}"
+        base_url, key_env, default_model = OPENAI_COMPATIBLE[provider]
+        if key_env and not os.environ.get(key_env):
+            raise RuntimeError(f"AGENT_PROVIDER={provider} needs {key_env} set")
+        self.client = openai.OpenAI(
+            base_url=os.environ.get("AGENT_BASE_URL", base_url),
+            api_key=os.environ[key_env] if key_env else "ollama",
+        )
+        self.model = model or os.environ.get("AGENT_MODEL", default_model)
+        self.name = f"{provider}:{self.model}"
 
     def complete(self, system: str, messages: list[dict], tools: list[dict]) -> Reply:
         msgs = [{"role": "system", "content": system}]
@@ -85,23 +99,33 @@ class OpenAILLM:
             else:
                 msgs.append(m)
         resp = self.client.chat.completions.create(
-            model=self.model, messages=msgs,
+            model=self.model, messages=msgs, temperature=0,
             tools=[{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                      "parameters": t["input_schema"]}} for t in tools],
         )
         msg = resp.choices[0].message
-        calls = [{"id": c.id, "name": c.function.name, "args": json.loads(c.function.arguments)}
+        calls = [{"id": c.id, "name": c.function.name, "args": _parse_args(c.function.arguments)}
                  for c in msg.tool_calls or []]
         return Reply(msg.content or "", calls, {"input_tokens": resp.usage.prompt_tokens,
                                                 "output_tokens": resp.usage.completion_tokens})
+
+
+def _parse_args(raw: str | dict) -> dict:
+    """Small open models sometimes emit malformed JSON; pass it on so schema validation reports it."""
+    if isinstance(raw, dict):
+        return raw
+    try:
+        return json.loads(raw or "{}")
+    except ValueError:
+        return {"_unparseable_arguments": raw}
 
 
 def make_llm(provider: str | None = None) -> LLM:
     provider = provider or os.environ.get("AGENT_PROVIDER", "scripted")
     if provider == "anthropic":
         return AnthropicLLM()
-    if provider == "openai":
-        return OpenAILLM()
+    if provider in OPENAI_COMPATIBLE:
+        return OpenAILLM(provider)
     from agent.scripted import ScriptedLLM
 
     return ScriptedLLM()

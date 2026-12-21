@@ -32,7 +32,21 @@ The core loop in `runner.py` works like this. The model returns tool calls, and 
 
 **Why a hand-written loop instead of LangGraph:** the whole agent is about 1,300 lines across 11 small files, and I can explain every transition. The state is one JSON document saved after every step, so resuming after a restart is simply "load it and continue".
 
-**Models:** you choose the provider with `AGENT_PROVIDER=anthropic|openai|scripted`. The default is `scripted`, a deterministic stand-in (`agent/scripted.py`) that uses the same tool-calling interface, so the evals run offline with no API key. It takes every number from earlier tool results. It is a test double for the harness, not a claim about how an LLM would reason. `AGENT_MODEL` overrides the model name for the real providers.
+**Models:** you choose the provider with `AGENT_PROVIDER=ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
+
+```bash
+# Local, free, no key: Ollama
+ollama pull qwen2.5:7b                      # good at tool calling for its size; llama3.1:8b also works
+AGENT_PROVIDER=ollama uv run store-agent
+
+# Hosted open models: Groq (free tier)
+GROQ_API_KEY=... AGENT_PROVIDER=groq uv run store-agent          # llama-3.3-70b-versatile
+AGENT_PROVIDER=ollama uv run python -m evals.run_evals            # run the evals against the real model
+```
+
+`AGENT_MODEL` and `AGENT_BASE_URL` override the model and endpoint, which also covers vLLM, LM Studio and OpenRouter. Small models sometimes produce malformed tool arguments. These are rejected by the strict schema (`extra="forbid"`) and sent back to the model as a validation error; the policy hook doesn't depend on the model behaving well.
+
+The default provider is `scripted`. The default is `scripted`, a deterministic stand-in (`agent/scripted.py`) that uses the same tool-calling interface, so the evals run offline with no API key. It takes every number from earlier tool results. It is a test double for the harness, not a claim about how an LLM would reason. `AGENT_MODEL` overrides the model name for the real providers.
 
 ## Setup and running
 
