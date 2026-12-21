@@ -30,7 +30,7 @@ The core loop in `runner.py` works like this. The model returns tool calls, and 
 
 **The model cannot make any write itself.** Writes run only in the `applying` stage, and only for proposals a human approved.
 
-**Why a hand-written loop instead of LangGraph:** the whole agent is about 1,300 lines across 11 small files, and I can explain every transition. The state is one JSON document saved after every step, so resuming after a restart is simply "load it and continue".
+**Why a hand-written loop instead of LangGraph:** the whole agent is about 1100 lines across 12 small files in `agent/`, and I can explain every transition. The state is one JSON document saved after every step, so resuming after a restart is simply "load it and continue".
 
 **Models:** you choose the provider with `AGENT_PROVIDER=openrouter|huggingface|ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
 
@@ -67,6 +67,9 @@ uv run store-api                       # terminal 1: mock store on :8100
 uv run store-agent                     # terminal 2: agent API on :8200 (AGENT_PROVIDER=anthropic to use Claude)
 uv run python -m evals.run_evals       # eval suite (starts store-api itself if it isn't running)
 ```
+
+On **Windows PowerShell**, set variables with `$env:NAME = "value"` instead of `NAME=value cmd`, for example
+`$env:AGENT_PROVIDER = "openrouter"; uv run python -m evals.run_evals`.
 
 ### Example curl session (real output, trimmed)
 
