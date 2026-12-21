@@ -32,9 +32,16 @@ The core loop in `runner.py` works like this. The model returns tool calls, and 
 
 **Why a hand-written loop instead of LangGraph:** the whole agent is about 1,300 lines across 11 small files, and I can explain every transition. The state is one JSON document saved after every step, so resuming after a restart is simply "load it and continue".
 
-**Models:** you choose the provider with `AGENT_PROVIDER=ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
+**Models:** you choose the provider with `AGENT_PROVIDER=huggingface|ollama|groq|anthropic|openai|scripted`. **Open-source models are supported through OpenAI-compatible endpoints:**
 
 ```bash
+# Hugging Face Inference Providers (token from huggingface.co/settings/tokens, "Make calls to Inference Providers")
+export HF_TOKEN=hf_...
+AGENT_PROVIDER=huggingface uv run store-agent                     # default: openai/gpt-oss-120b (open weights)
+AGENT_PROVIDER=huggingface AGENT_MODEL="Qwen/Qwen3-32B" uv run store-agent   # any chat model on the Hub router
+AGENT_PROVIDER=huggingface AGENT_MODEL="openai/gpt-oss-120b:cerebras" ...    # optionally pin a provider with :name
+AGENT_PROVIDER=huggingface uv run python -m evals.run_evals       # evals against the real model
+
 # Local, free, no key: Ollama
 ollama pull qwen2.5:7b                      # good at tool calling for its size; llama3.1:8b also works
 AGENT_PROVIDER=ollama uv run store-agent

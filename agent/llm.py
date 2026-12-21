@@ -64,9 +64,10 @@ def _to_anthropic(messages: list[dict]) -> list[dict]:
     return out
 
 
-# OpenAI-compatible endpoints. Open-source models via Ollama (local) or Groq (hosted).
+# OpenAI-compatible endpoints. Open-source models via Hugging Face Inference Providers, Ollama or Groq.
 OPENAI_COMPATIBLE = {
     "openai": (None, "OPENAI_API_KEY", "gpt-4o-mini"),
+    "huggingface": ("https://router.huggingface.co/v1", "HF_TOKEN", "openai/gpt-oss-120b"),
     "ollama": ("http://localhost:11434/v1", None, "qwen2.5:7b"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "llama-3.3-70b-versatile"),
 }

@@ -37,7 +37,7 @@
   {
     "case": "grounded_numbers",
     "pass": true,
-    "seconds": 1.4,
+    "seconds": 1.3,
     "checks": [
       {
         "check": "prior avg daily revenue matches seed",
@@ -72,7 +72,7 @@
   {
     "case": "policy_blocks",
     "pass": true,
-    "seconds": 2.3,
+    "seconds": 2.2,
     "checks": [
       {
         "check": "below-cost price blocked (SKU-001 -> 30)",
@@ -111,7 +111,7 @@
   {
     "case": "resilience",
     "pass": true,
-    "seconds": 5.0,
+    "seconds": 4.9,
     "checks": [
       {
         "check": "429s were hit and retried",
@@ -180,7 +180,7 @@
   {
     "case": "durable_hitl_api",
     "pass": true,
-    "seconds": 6.1,
+    "seconds": 6.0,
     "checks": [
       {
         "check": "GET /report returns 409 while awaiting review",
