@@ -8,9 +8,12 @@ dependencies = [
     "fastapi>=0.115.0",
     "pydantic>=2.10.0",
     "uvicorn>=0.32.0",
+    "httpx>=0.28.0",
+    "duckdb>=1.1.0",
 ]
 
 [project.optional-dependencies]
+llm = ["anthropic>=0.40.0", "openai>=1.50.0"]
 dev = [
     "httpx>=0.28.0",
     "pytest>=8.3.0",
@@ -19,13 +22,15 @@ dev = [
 
 [project.scripts]
 store-api = "store_api.app:run"
+store-agent = "agent.api:run"
+store-evals = "evals.run_evals:main"
 
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["store_api"]
+packages = ["store_api", "agent", "evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -56,7 +61,7 @@ extend-select = [
 max-complexity = 10
 
 [tool.ruff.lint.isort]
-known-first-party = ["store_api"]
+known-first-party = ["store_api", "agent", "evals"]
 
 [tool.ruff.lint.pylint]
 max-args = 7

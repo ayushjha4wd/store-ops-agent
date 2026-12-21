@@ -9,3 +9,5 @@ dist/
 *.db
 *.sqlite
 *.sqlite3
+agent_runs.sqlite3
+evals/latest.json.tmp
